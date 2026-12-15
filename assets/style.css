@@ -11,6 +11,8 @@
   --code-bg: #f1f1ef;
   --pre-bg: #1e1f26;
   --pre-text: #f8f8f2;
+  --resume-body: #27272a;
+  --resume-strong: #09090b;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-serif: "Newsreader", Georgia, Cambria, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -29,6 +31,8 @@
   --code-bg: #202026;
   --pre-bg: #181920;
   --pre-text: #f8f8f2;
+  --resume-body: #d4d4d8;
+  --resume-strong: #ffffff;
 }
 
 *,
@@ -467,16 +471,20 @@ a:hover {
 }
 
 /* Resume */
+.container.container-wide {
+  max-width: 960px;
+}
+
 .resume-top {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1.25rem;
+  margin-bottom: 1rem;
 }
 
 .resume-top .page-title {
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.2rem;
 }
 
 .resume-subtitle {
@@ -514,80 +522,114 @@ a:hover {
 }
 
 .resume-section {
-  margin-top: 2.1rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--border);
+  margin-top: 1.6rem;
 }
 
 .resume-section .section-title {
-  margin-bottom: 1.1rem;
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .resume-item + .resume-item {
-  margin-top: 1.75rem;
-  padding-top: 1.5rem;
+  margin-top: 1.15rem;
+  padding-top: 1rem;
   border-top: 1px solid var(--border);
 }
 
-.resume-item-head {
+.resume-entry-line {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.resume-entry-left {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.resume-entry-right {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  color: var(--text-subtle);
+  white-space: nowrap;
+}
+
+.resume-sep {
+  color: var(--text-subtle);
+  opacity: 0.65;
 }
 
 .resume-org {
   margin: 0;
-  font-size: 1.14rem;
+  font-size: 1.06rem;
   font-weight: 600;
   color: var(--text);
   letter-spacing: -0.01em;
 }
 
 .resume-dates {
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  color: var(--text-subtle);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.86rem;
+  color: var(--text-muted);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-.resume-subhead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 0.15rem;
-  font-size: 0.92rem;
+.resume-role {
+  font-style: italic;
+  font-size: 0.94rem;
   color: var(--text-muted);
 }
 
-.resume-role {
-  font-style: italic;
-}
-
 .resume-loc {
-  font-size: 0.86rem;
+  font-size: 0.85rem;
   color: var(--text-subtle);
   white-space: nowrap;
 }
 
 .resume-bullets {
+  list-style: none;
   margin: 0.55rem 0 0;
   padding-left: 1.15rem;
-  font-size: 0.94rem;
-  line-height: 1.62;
-  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--resume-body);
+}
+
+.resume-bullets li {
+  position: relative;
+}
+
+.resume-bullets li::before {
+  content: "\2013";
+  position: absolute;
+  left: -1.1rem;
+  color: var(--text-subtle);
 }
 
 .resume-bullets li + li {
-  margin-top: 0.35rem;
+  margin-top: 0.38rem;
+}
+
+.resume-bullets strong {
+  color: var(--resume-strong);
+  font-weight: 600;
 }
 
 .resume-bullets code {
   font-family: var(--font-mono);
   font-size: 0.85em;
   background: var(--code-bg);
+  color: var(--text);
   padding: 0.1em 0.32em;
   border-radius: 4px;
 }
@@ -600,41 +642,41 @@ a:hover {
 
 .skills-list {
   display: grid;
-  grid-template-columns: 9.5rem 1fr;
-  gap: 0.5rem 1rem;
+  grid-template-columns: 10.5rem 1fr;
+  gap: 0.4rem 1rem;
   margin: 0;
-  font-size: 0.94rem;
+  font-size: 0.92rem;
+  line-height: 1.6;
 }
 
 .skills-list dt {
-  font-weight: 500;
-  color: var(--text-muted);
+  font-weight: 600;
+  color: var(--resume-strong);
 }
 
 .skills-list dd {
   margin: 0;
-  color: var(--text);
+  color: var(--resume-body);
 }
 
-@media (max-width: 560px) {
+@media (max-width: 680px) {
   .resume-top {
     flex-direction: column;
     align-items: flex-start;
   }
 
-  .resume-item-head,
-  .resume-subhead {
+  .resume-entry-line {
     flex-direction: column;
-    gap: 0.1rem;
+    gap: 0.15rem;
   }
 
   .skills-list {
     grid-template-columns: 1fr;
-    gap: 0.2rem 0;
+    gap: 0.15rem 0;
   }
 
   .skills-list dt {
-    margin-top: 0.55rem;
+    margin-top: 0.5rem;
   }
 
   .skills-list dt:first-child {
@@ -656,13 +698,13 @@ a:hover {
     line-height: 1.45;
   }
 
-  .container {
+  .container,
+  .container.container-wide {
     max-width: 100%;
     padding: 0;
   }
 
   .resume-section {
     margin-top: 1.2rem;
-    padding-top: 0.85rem;
   }
 }
