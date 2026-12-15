@@ -72,7 +72,7 @@ a:hover {
 }
 
 .container {
-  max-width: 680px;
+  max-width: 780px;
   margin: 0 auto;
   padding: 0 1.25rem;
 }
@@ -471,10 +471,6 @@ a:hover {
 }
 
 /* Resume */
-.container.container-wide {
-  max-width: 960px;
-}
-
 .resume-top {
   display: flex;
   align-items: flex-start;
@@ -541,7 +537,7 @@ a:hover {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.2rem 1rem;
   flex-wrap: wrap;
 }
 
@@ -698,8 +694,7 @@ a:hover {
     line-height: 1.45;
   }
 
-  .container,
-  .container.container-wide {
+  .container {
     max-width: 100%;
     padding: 0;
   }
