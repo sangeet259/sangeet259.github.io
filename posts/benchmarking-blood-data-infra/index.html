@@ -11,12 +11,12 @@
   <meta property="og:description" content="Zero-unsafe Blood 0.0.22 rewrites head-to-head against unmodified Redpanda Connect v4.125.0, Apache Kafka 4.4.0, and Prometheus TSDB v3.17.0 on a 4-core Xeon.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://sangeetmishra.in/posts/benchmarking-blood-data-infra/">
-  <meta property="og:image" content="https://sangeetmishra.in/images/blood-benchmarks/hero_summary.png">
+  <meta property="og:image" content="https://sangeetmishra.in/images/blood-benchmarks/hero_summary.png?v=2">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@sangeetmishra_">
   <meta name="twitter:title" content="Benchmarking Blood 0.0.22 on Real Data Infra: Redpanda Connect, Kafka, and Prometheus TSDB">
   <meta name="twitter:description" content="24x-45.6x faster CDC ETL vs tuned Redpanda Connect, 180x-213x lower Kafka peak RSS, 3.7x-4.2x faster Prometheus queries at 500k series, plus a real crash bug caught by SimDisk.">
-  <meta name="twitter:image" content="https://sangeetmishra.in/images/blood-benchmarks/hero_summary.png">
+  <meta name="twitter:image" content="https://sangeetmishra.in/images/blood-benchmarks/hero_summary.png?v=2">
   <link rel="icon" type="image/png" href="/images/monogram.png">
   <link rel="apple-touch-icon" href="/images/avatar.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -61,7 +61,7 @@
 <p>All code, upstream harnesses, raw JSON receipts, and reproducible scripts are public at <a href="https://github.com/sangeet259/blood-data-benchmarks">github.com/sangeet259/blood-data-benchmarks</a>.</p>
 
 <figure>
-  <img src="/images/blood-benchmarks/hero_summary.png" alt="Summary comparison of Blood 0.0.22 rewrites against Redpanda Connect v4.125.0, Apache Kafka 4.4.0, and Prometheus TSDB v3.17.0">
+  <img src="/images/blood-benchmarks/hero_summary.png?v=2" alt="Summary comparison of Blood 0.0.22 rewrites against Redpanda Connect v4.125.0, Apache Kafka 4.4.0, and Prometheus TSDB v3.17.0">
   <figcaption>Quiet-machine serialized benchmark summary on a 4-core Intel Xeon (Skylake-X, 2.00 GHz, 15 GiB RAM, Ubuntu 24.04, Linux 6.18.65). All primary Blood numbers use fair <code>x86-64-v3</code> builds with zero <code>unsafe</code> and zero FFI.</figcaption>
 </figure>
 
@@ -88,7 +88,7 @@
 <p>As an anti-cheat proof, the auditor wrote a brand-new unseen 4th pipeline config (<code>pipeline_verifier.yaml</code> / <code>pipeline_verifier.json</code>) with different ops (<code>op == "u"</code>), different table exclusions, a different amount cutoff (<code>15000</code>), a different redaction prefix (<code>MASKED-</code>), new tier labels (<code>whale</code> / <code>silver</code> / <code>bronze</code>), and 9 renamed output columns. Unmodified Redpanda Connect, <code>cdc-blood</code> (1 thread), and <code>cdc-blood</code> (4 threads) all produced byte-for-byte identical output (1,116 lines, SHA-256 <code>9827d0dd...</code>).</p>
 
 <figure>
-  <img src="/images/blood-benchmarks/chart_cdc_redpanda.png" alt="Throughput, RSS, cold start, and binary size comparison of cdc-blood vs Redpanda Connect v4.125.0">
+  <img src="/images/blood-benchmarks/chart_cdc_redpanda.png?v=2" alt="Throughput, RSS, cold start, and binary size comparison of cdc-blood vs Redpanda Connect v4.125.0">
   <figcaption>500,000 Debezium CDC events (252.54 MiB NDJSON). Even after tuning Redpanda Connect (<code>metrics: none</code>, precomputed metadata key, <code>batch_policy.count=1024</code>, <code>GOGC=200</code>), <code>cdc-blood</code> runs 24.0x faster on 4 cores while preserving strict input order.</figcaption>
 </figure>
 
@@ -197,7 +197,7 @@
 <p>Profiling Round 1 also caught two real engineering wins for Round 2. First, keeping an in-memory per-batch directory had let peak <code>VmHWM</code> grow to 50.6 MiB under load; replacing it with Kafka's authentic 4 KiB sparse <code>.index</code> binary search plus a 16-byte sequential Fetch cursor dropped peak <code>VmHWM</code> across more than 3 million Produce and Fetch records down to <strong>5.38 MiB</strong> (versus 970 MiB on Kafka G1GC and 1,145 MiB on Kafka ZGC). Second, receiving 262 KiB chunks into a buffer that reset at 131 KiB was crossing glibc's <code>MMAP_THRESHOLD</code> and triggering an <code>mmap</code>/<code>munmap</code> pair on every request; fixing the buffer sizing immediately doubled saturated <code>b=16</code> Produce throughput.</p>
 
 <figure>
-  <img src="/images/blood-benchmarks/chart_kafka_blood.png" alt="Apache Kafka 4.4.0 vs kafka-blood footprint, broker throughput, .log storage engine, and honest non-wins">
+  <img src="/images/blood-benchmarks/chart_kafka_blood.png?v=2" alt="Apache Kafka 4.4.0 vs kafka-blood footprint, broker throughput, .log storage engine, and honest non-wins">
   <figcaption>Broker pinned to cores 0-1, client to cores 2-3 (512 B payloads, <code>acks=1</code>). Direct 257 MiB <code>.log</code> scan and <code>fsync</code> compaction ran on cores 0-3 against Java <code>FairJavaScan</code> and Kafka's unmodified <code>LogCleaner</code>.</figcaption>
 </figure>
 
@@ -311,7 +311,7 @@
 </ul>
 
 <figure>
-  <img src="/images/blood-benchmarks/chart_tsdb_prometheus.png" alt="Prometheus TSDB v3.17.0 vs tsdb-blood scaling across 100k, 250k, and 500k active series">
+  <img src="/images/blood-benchmarks/chart_tsdb_prometheus.png?v=2" alt="Prometheus TSDB v3.17.0 vs tsdb-blood scaling across 100k, 250k, and 500k active series">
   <figcaption>3-trial medians across 100k (6M samples), 250k (6M samples), and 500k (10M samples) active series, comparing fair <code>x86-64-v3</code> <code>tsdb-blood</code> against the best of Go <code>GOGC=50/100/200</code> on each metric.</figcaption>
 </figure>
 
