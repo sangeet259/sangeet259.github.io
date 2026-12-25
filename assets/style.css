@@ -430,6 +430,75 @@ a:hover {
   margin: 2rem 0;
 }
 
+.article-body figure {
+  margin: 1.5rem 0;
+}
+
+.article-body figcaption {
+  font-size: 0.84rem;
+  color: var(--text-subtle);
+  margin-top: 0.4rem;
+  line-height: 1.5;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 1.25rem 0 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.article-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.article-body th,
+.article-body td {
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.article-body th {
+  font-weight: 600;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+  white-space: nowrap;
+}
+
+.article-body td.num,
+.article-body th.num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.article-body tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.callout {
+  padding: 0.95rem 1.1rem;
+  margin: 1.35rem 0;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--link);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  font-size: 0.94rem;
+}
+
+.callout p:last-child {
+  margin-bottom: 0;
+}
+
 /* Footer */
 .site-footer {
   margin-top: 4rem;
