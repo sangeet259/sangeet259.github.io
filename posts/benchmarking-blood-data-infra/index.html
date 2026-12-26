@@ -116,9 +116,7 @@
 
 <h3 id="simdisk-bug">A Real Crash Bug Caught by <code>SimDisk</code></h3>
 
-<p>The most interesting moment of building <code>kafka-blood</code> had nothing to do with throughput. On the first 32-seed simulated power-loss sweep, newly created <code>.log</code> and <code>.index</code> segments vanished after a crash. I had <code>fsync</code>ed the new segment files and forgotten to <code>fsync</code> the parent partition directory (<code>Fs.sync_dir_os</code>), so the directory entries did not survive a sudden power cut.</p>
-
-<p>Blood lets you inject an in-memory crash-simulating disk straight through its typed effect system without writing a custom mock VFS:</p>
+<p>The most interesting part of building <code>kafka-blood</code> had nothing to do with throughput. The storage code has to <code>fsync</code> each new segment file, and also the directory that lists it. Take out the directory sync and Blood's crash simulator makes the problem obvious: after a simulated power cut, the new <code>.log</code> and <code>.index</code> files are gone.</p>
 
 <pre><code class="language-blood">provide { std.sim.SimDisk } {
     provide { std.sys.SimFs } {
@@ -137,7 +135,7 @@
     }
 }</code></pre>
 
-<p>A later review caught the exact same missing directory sync in the log compactor (<code>log_engine.blood</code>). The crash sweep had missed it because I had never pointed <code>SimDisk</code> at <code>compact_log_file</code>: a simulator only protects the code paths you actually run through it. Adding <code>sync_dir_os</code>, propagating directory-sync errors in both files, and adding a 16-seed compaction crash sweep brought all 9/9 release tests green.</p>
+<p>The log compactor had exactly that gap. The crash sweep never caught it because I hadn't pointed it at <code>compact_log_file</code>. A simulator only protects the code paths you actually run through it. Removing <code>sync_dir_os</code> makes both <code>SimDisk</code> tests fail immediately with 0 recovered records (<a href="https://github.com/sangeet259/blood-data-benchmarks/blob/main/results/final/kafka/test_kafka_blood_without_sync_dir.log">failing log</a>); restoring it and propagating directory-sync errors brings all 9/9 release tests green (<a href="https://github.com/sangeet259/blood-data-benchmarks/blob/main/results/final/kafka/test_kafka_blood.log">passing log</a>).</p>
 
 <h2 id="prometheus-tsdb">3. Prometheus TSDB v3.17.0 vs <code>tsdb-blood</code></h2>
 
