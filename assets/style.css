@@ -395,6 +395,192 @@ a:hover {
   margin: 0.5rem 0;
 }
 
+.article-body img.is-zoomable,
+.article-body a.img-zoom img {
+  cursor: zoom-in;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.article-body a.img-zoom {
+  display: block;
+  text-decoration: none;
+}
+
+.article-body img.is-zoomable:hover,
+.article-body a.img-zoom:hover img,
+.article-body a.img-zoom:focus-visible img {
+  border-color: var(--text-subtle);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="dark"] .article-body img.is-zoomable:hover,
+[data-theme="dark"] .article-body a.img-zoom:hover img,
+[data-theme="dark"] .article-body a.img-zoom:focus-visible img {
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.38);
+}
+
+/* In-page Image Lightbox (<dialog>) */
+dialog.img-lightbox {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin: auto;
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  max-width: min(96vw, 1480px);
+  max-height: 95dvh;
+  overflow: auto;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.img-lightbox:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.img-lightbox::backdrop {
+  background-color: rgba(9, 9, 11, 0);
+  backdrop-filter: blur(0px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.img-lightbox[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.img-lightbox[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+dialog.img-lightbox[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgba(9, 9, 11, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.img-lightbox {
+    transform: scale(0.96);
+  }
+
+  dialog.img-lightbox[open]:where(:not([data-closing])) {
+    transform: scale(1);
+  }
+}
+
+@starting-style {
+  dialog.img-lightbox[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+
+  dialog.img-lightbox[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgba(9, 9, 11, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    dialog.img-lightbox[open]:where(:not([data-closing])) {
+      transform: scale(0.96);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.img-lightbox,
+  dialog.img-lightbox::backdrop {
+    transition-duration: 0.1s;
+  }
+}
+
+.img-lightbox-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 95dvh;
+}
+
+.img-lightbox-img {
+  display: block;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-width: min(96vw, 1480px);
+  max-height: calc(95dvh - 4.75rem);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  background: #ffffff;
+  cursor: zoom-in;
+}
+
+dialog.img-lightbox.is-magnified .img-lightbox-frame {
+  max-height: none;
+}
+
+dialog.img-lightbox.is-magnified .img-lightbox-img {
+  max-height: none;
+  width: min(94vw, 1380px);
+  max-width: min(94vw, 1380px);
+  height: auto;
+  cursor: zoom-out;
+}
+
+.img-lightbox-caption {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0.5rem 0.95rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border);
+  width: 0;
+  min-width: 100%;
+}
+
+.img-lightbox-caption[hidden] {
+  display: none;
+}
+
+.img-lightbox-close {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(24, 24, 27, 0.82);
+  color: #ffffff;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.img-lightbox-close:hover {
+  background: rgba(24, 24, 27, 0.96);
+}
+
+.img-lightbox-close:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
 .article-body code {
   font-family: var(--font-mono);
   font-size: 0.86em;

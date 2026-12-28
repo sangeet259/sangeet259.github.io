@@ -22,8 +22,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
-  <script src="/assets/theme.js"></script>
-  <link rel="stylesheet" href="/assets/style.css?v=20261225a">
+  <script src="/assets/theme.js?v=20261228a"></script>
+  <link rel="stylesheet" href="/assets/style.css?v=20261228a">
 </head><body>
   <div class="container">
     <header class="site-header">
@@ -63,8 +63,8 @@
 <p>To find out, I ran four controlled ablations and CPU profiles (<code>go tool pprof</code> on Go and 2 kHz <code>SIGPROF</code> sampling on Blood) to break the headline numbers down piece by piece.</p>
 
 <figure>
-  <a href="/images/blood-benchmarks/hero_summary.png?v=8" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/hero_summary.png?v=8" alt="Connected log-scale dot plot showing headline Blood 0.0.22 ratios vs upstream shrinking to controlled ratios after matching architecture, JVM heap, decoder mode, and steady-state phase"></a>
-  <figcaption>Headline speedup vs upstream (gray dot) compared with the controlled ratio (red dot) on a log scale (click any chart for full size).</figcaption>
+  <a href="/images/blood-benchmarks/hero_summary.png?v=8" class="img-zoom"><img src="/images/blood-benchmarks/hero_summary.png?v=8" alt="Connected log-scale dot plot showing headline Blood 0.0.22 ratios vs upstream shrinking to controlled ratios after matching architecture, JVM heap, decoder mode, and steady-state phase"></a>
+  <figcaption>Headline speedup vs upstream (gray dot) compared with the controlled ratio (red dot) on a log scale (click any chart to zoom).</figcaption>
 </figure>
 
 <h2 id="setup">Setup and Ground Rules</h2>
@@ -88,7 +88,7 @@
 <p>That still left the obvious question: how much of 54x was Blood, and how much was replacing Redpanda Connect's dynamic Bloblang pipeline with a specialized scanner? To test this directly, I ported <code>cdc-blood</code>'s exact design into plain zero-<code>unsafe</code> Go (<code>baselines/cdc-go/</code>, built with <code>GOAMD64=v3</code>): same runtime JSON config compiler, same CSR path trie, same 2 MiB buffer slicing, same 64-byte inline-key bounded LRU, same strict-order 4-thread worker pool. It passed strict-order 500k verification, matched both engines byte-for-byte on the unseen 4th config, and processed all 500,000 events on 1 thread with just <strong>40 heap allocations</strong> (<code>0.064 ms</code> total GC pause).</p>
 
 <figure>
-  <a href="/images/blood-benchmarks/chart_cdc_redpanda.png?v=8" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/chart_cdc_redpanda.png?v=8" alt="Three-way throughput and peak RSS comparison of cdc-blood, cdc-go, and tuned Redpanda Connect across 1 and 4 threads"></a>
+  <a href="/images/blood-benchmarks/chart_cdc_redpanda.png?v=8" class="img-zoom"><img src="/images/blood-benchmarks/chart_cdc_redpanda.png?v=8" alt="Three-way throughput and peak RSS comparison of cdc-blood, cdc-go, and tuned Redpanda Connect across 1 and 4 threads"></a>
   <figcaption><code>5x1</code> alternating medians with min-max whiskers for <code>cdc-go</code> vs <code>cdc-blood</code>, alongside tuned <code>GOGC=200</code> Redpanda Connect (<code>1x1</code>).</figcaption>
 </figure>
 
@@ -116,7 +116,7 @@
 </ol>
 
 <figure>
-  <a href="/images/blood-benchmarks/chart_tsdb_prometheus.png?v=8" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/chart_tsdb_prometheus.png?v=8" alt="Four-panel Prometheus TSDB vs tsdb-blood causal breakdown showing steady-state ingest L3 cliff, scrape-0 pre-sizing ablation, 500k fused vs XorIter query split, and cold WAL replay"></a>
+  <a href="/images/blood-benchmarks/chart_tsdb_prometheus.png?v=8" class="img-zoom"><img src="/images/blood-benchmarks/chart_tsdb_prometheus.png?v=8" alt="Four-panel Prometheus TSDB vs tsdb-blood causal breakdown showing steady-state ingest L3 cliff, scrape-0 pre-sizing ablation, 500k fused vs XorIter query split, and cold WAL replay"></a>
   <figcaption>Top: steady-state ingest (scrapes <code>1..N-1</code>) and scrape-0 series creation with dynamic growth (<code>--presize=false</code>) vs pre-sized Blood and Go. Bottom: 500k 6-query fusion ablation (<code>3x5</code>) and 4-vCPU cold WAL replay (<code>3x1</code>). All query runs matched Go's golden outputs with 0 mismatches.</figcaption>
 </figure>
 
@@ -141,12 +141,12 @@
 <p>Re-running Kafka 4.4.0 with <code>-Xms256m -Xmx256m</code> (G1GC) cut Kafka's peak <code>VmHWM</code> by <strong>2.5x</strong>, from <strong>970 MiB</strong> down to <strong>389.0 MiB</strong>. That is still <strong>72.3x</strong> higher than Blood's 5.38 MiB, because the JVM still holds roughly 133 MiB of non-heap Metaspace, JIT code cache, and thread stacks above the 256 MiB heap. Cold start barely budged (<strong>4,587 ms</strong> vs <strong>4,899 ms</strong>, still <strong>328x</strong> Blood's <strong>14.0 ms</strong>), idle RSS stayed at <strong>356.8 MiB</strong> (<strong>277x</strong> Blood's <strong>1.29 MiB</strong>), and the smaller heap trimmed Kafka's throughput by 9% to 25% (official batched perf <code>67.4k -&gt; 61.4k msg/s</code>, Fetch <code>319 -&gt; 274 MB/s</code>, 4-conn <code>b=16</code> <code>120.3k -&gt; 90.5k msg/s</code>).</p>
 
 <figure>
-  <a href="/images/blood-benchmarks/chart_kafka_footprint_fsync.png?v=8" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/chart_kafka_footprint_fsync.png?v=8" alt="Apache Kafka 4.4.0 1 GiB vs 256 MiB heap ablation against kafka-blood for cold start, memory footprint, and literal fsync Produce"></a>
+  <a href="/images/blood-benchmarks/chart_kafka_footprint_fsync.png?v=8" class="img-zoom"><img src="/images/blood-benchmarks/chart_kafka_footprint_fsync.png?v=8" alt="Apache Kafka 4.4.0 1 GiB vs 256 MiB heap ablation against kafka-blood for cold start, memory footprint, and literal fsync Produce"></a>
   <figcaption>Cold start (ms), 1 GiB vs 256 MiB JVM heap memory ablation (MiB), and literal POSIX <code>fsync</code> Produce throughput (msg/s) on separate axes.</figcaption>
 </figure>
 
 <figure>
-  <a href="/images/blood-benchmarks/chart_kafka_throughput.png?v=8" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/chart_kafka_throughput.png?v=8" alt="Apache Kafka 4.4.0 vs kafka-blood Produce, Fetch, and 257 MiB .log engine throughput"></a>
+  <a href="/images/blood-benchmarks/chart_kafka_throughput.png?v=8" class="img-zoom"><img src="/images/blood-benchmarks/chart_kafka_throughput.png?v=8" alt="Apache Kafka 4.4.0 vs kafka-blood Produce, Fetch, and 257 MiB .log engine throughput"></a>
   <figcaption>Broker pinned to vCPUs 0-1, client on 2-3 (512 B payloads, <code>acks=1</code>, 1 GiB Kafka heap). The <code>4-conn</code> Go client sends only 1 in-flight request per connection, so its <code>2.50x*</code> at <code>b=1</code> reflects per-request RTT (96 vs 251 us p50), rather than Kafka's broker throughput ceiling.</figcaption>
 </figure>
 
