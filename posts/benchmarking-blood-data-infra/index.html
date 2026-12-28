@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Benchmarking Blood 0.0.22 on Real Data Infra: Redpanda Connect, Kafka, and Prometheus TSDB · Sangeet Mishra</title>
+  <title>Rewriting Redpanda Connect, Kafka, and Prometheus in Blood: How Much Was the Language? · Sangeet Mishra</title>
   <meta name="author" content="Sangeet Mishra">
-  <meta name="description" content="Rewriting core engines of Redpanda Connect (Debezium CDC ETL), Apache Kafka 4.4.0, and Prometheus TSDB 3.17.0 in Blood 0.0.22 and benchmarking them head-to-head against unmodified upstream binaries.">
+  <meta name="description" content="I rewrote core engines from Redpanda Connect, Apache Kafka 4.4.0, and Prometheus TSDB 3.17.0 in Blood 0.0.22, got speedups up to 54x and memory drops up to 180x, and then ran controlled ablations and CPU profiles to figure out how much was actually the language.">
   <link rel="canonical" href="https://sangeetmishra.in/posts/benchmarking-blood-data-infra/">
-  <meta property="og:title" content="Benchmarking Blood 0.0.22 on Real Data Infra: Redpanda Connect, Kafka, and Prometheus TSDB">
-  <meta property="og:description" content="Zero-unsafe Blood 0.0.22 rewrites head-to-head against unmodified Redpanda Connect v4.125.0, Apache Kafka 4.4.0, and Prometheus TSDB v3.17.0.">
+  <meta property="og:title" content="Rewriting Redpanda Connect, Kafka, and Prometheus in Blood: How Much Was the Language?">
+  <meta property="og:description" content="Controlled ablations and CPU profiles separating Blood 0.0.22 language speed from architecture, pre-sizing, and runtime config across Redpanda Connect, Kafka, and Prometheus TSDB.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://sangeetmishra.in/posts/benchmarking-blood-data-infra/">
-  <meta property="og:image" content="https://sangeetmishra.in/images/blood-benchmarks/hero_summary.png?v=6">
+  <meta property="og:image" content="https://sangeetmishra.in/images/blood-benchmarks/hero_summary.png?v=8">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@sangeetmishra_">
-  <meta name="twitter:title" content="Benchmarking Blood 0.0.22 on Real Data Infra: Redpanda Connect, Kafka, and Prometheus TSDB">
-  <meta name="twitter:description" content="24x faster CDC ETL vs tuned Redpanda Connect, 180x lower Kafka peak RSS, 1.3x to 4x on Prometheus TSDB up to 500k series, plus where Blood tied upstream.">
-  <meta name="twitter:image" content="https://sangeetmishra.in/images/blood-benchmarks/hero_summary.png?v=6">
+  <meta name="twitter:title" content="Rewriting Redpanda Connect, Kafka, and Prometheus in Blood: How Much Was the Language?">
+  <meta name="twitter:description" content="54x on CDC became 1.28x against a plain-Go port of the same algorithm. 180x Kafka RAM became 72x at 256 MiB heap. Prometheus TSDB hit an L3 cache cliff at 500k series.">
+  <meta name="twitter:image" content="https://sangeetmishra.in/images/blood-benchmarks/hero_summary.png?v=8">
   <link rel="icon" type="image/png" href="/images/monogram.png">
   <link rel="apple-touch-icon" href="/images/avatar.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -43,92 +43,124 @@
       <article>
         <header class="post-header">
           <a class="post-back" href="/posts/">&larr; All posts</a>
-          <h1 class="page-title">Benchmarking Blood 0.0.22 on Real Data Infra: Redpanda Connect, Kafka, and Prometheus TSDB</h1>
-          <p class="post-meta"><time datetime="2026-12-25">December 25, 2026</time> &middot; <a href="https://github.com/sangeet259/blood-data-benchmarks">Code &amp; Raw Receipts on GitHub</a></p>
+          <h1 class="page-title">Rewriting Redpanda Connect, Kafka, and Prometheus in Blood: How Much Was the Language?</h1>
+          <p class="post-meta"><time datetime="2026-12-25">December 25, 2026</time> &middot; Updated <time datetime="2026-12-28">December 28, 2026</time> &middot; <a href="https://github.com/sangeet259/blood-data-benchmarks">Code &amp; Raw Receipts on GitHub</a></p>
         </header>
         <div class="article-body">
 
-<p>Anomaly released <a href="https://blood-lang.org/">Blood</a> <code>0.0.22</code> on December 24. It's a pre-alpha systems language with no garbage collector and no Rust-style lifetime annotations, and it claims you can write fast code without ever reaching for <code>unsafe</code>. Its standard library can also simulate a power cut in the middle of a disk write, which is what caught my eye.</p>
+<p>Anomaly released <a href="https://blood-lang.org/">Blood</a> <code>0.0.22</code> on December 24. It is a pre-alpha systems language with no garbage collector, no Rust-style lifetime annotations, zero <code>unsafe</code> in user code, and a power-cut disk simulator built into <code>std</code>.</p>
 
-<p>I wanted to see how much of that holds up on real data infrastructure, so I rewrote the core engines of three open-source projects in Blood and ran them head-to-head against the unmodified upstream binaries:</p>
+<p>I wanted to see how it held up on real data infrastructure, so I rewrote core engines from three open-source projects in Blood and ran them against unmodified upstream binaries:</p>
 
 <ol>
-  <li><strong>Redpanda Connect <code>v4.125.0</code></strong> (Go, formerly Benthos): a config-driven Debezium CDC JSON ETL engine (<code>cdc-blood</code>).</li>
-  <li><strong>Apache Kafka <code>4.4.0</code></strong> (OpenJDK 21, KRaft): a 14-API wire-compatible broker and v2 <code>.log</code>/<code>.index</code> engine (<code>kafka-blood</code>).</li>
-  <li><strong>Prometheus TSDB <code>v3.17.0</code></strong> (<code>prometheus@v0.317.0</code>, Go 1.26.10): a TSDB Head, WAL, and query engine, tested up to 500k series (<code>tsdb-blood</code>).</li>
+  <li><strong>Redpanda Connect <code>v4.125.0</code></strong> (Go, formerly Benthos): a runtime config-driven Debezium CDC JSON ETL engine (<code>cdc-blood</code>).</li>
+  <li><strong>Apache Kafka <code>4.4.0</code></strong> (OpenJDK 21, KRaft): a 14-API wire-compatible broker and v2 <code>.log</code>/<code>.index</code> storage engine (<code>kafka-blood</code>).</li>
+  <li><strong>Prometheus TSDB <code>v3.17.0</code></strong> (<code>prometheus@v0.317.0</code>, Go 1.26.10): a unified 64-stripe Head, WAL, Gorilla XOR encoder, and regex query engine tested up to 500k series (<code>tsdb-blood</code>).</li>
 </ol>
 
-<p>Against Go's dynamic pipeline layer in Redpanda Connect and a 1 GiB JVM footprint in Kafka, the gaps are huge (18x to 396x). Against lean, already-optimized Go storage code in Prometheus TSDB and client-limited Kafka perf tools, they shrink to 1.3x to 4x or turn into ties.</p>
+<p>My first round of benchmarks produced eye-catching headlines: up to 49x to 54x faster on CDC ETL, 180x lower peak RAM on Kafka, and up to 3.7x faster queries on Prometheus TSDB. Whenever a rewrite beats a mature system by an order of magnitude, the interesting question is where those numbers actually came from. How much was Blood, and how much was writing a smaller specialized engine, picking a 1 GiB JVM heap flag, or giving my rewrite an accidental head start?</p>
+
+<p>To find out, I ran four controlled ablations and CPU profiles (<code>go tool pprof</code> on Go and 2 kHz <code>SIGPROF</code> sampling on Blood) to break the headline numbers down piece by piece.</p>
 
 <figure>
-  <a href="/images/blood-benchmarks/hero_summary.png?v=6" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/hero_summary.png?v=6" alt="Log-scale ratio summary comparing Blood 0.0.22 against Redpanda Connect v4.125.0, Apache Kafka 4.4.0, and Prometheus TSDB v3.17.0"></a>
-  <figcaption>Ratio vs the strictest upstream config per metric on a log scale (click any chart for full size).</figcaption>
+  <a href="/images/blood-benchmarks/hero_summary.png?v=8" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/hero_summary.png?v=8" alt="Connected log-scale dot plot showing headline Blood 0.0.22 ratios vs upstream shrinking to controlled ratios after matching architecture, JVM heap, decoder mode, and steady-state phase"></a>
+  <figcaption>Headline speedup vs upstream (gray dot) compared with the controlled ratio (red dot) on a log scale (click any chart for full size).</figcaption>
 </figure>
 
 <h2 id="setup">Setup and Ground Rules</h2>
 
-<p>Everything ran sequentially on an idle Ubuntu 24.04 KVM VM (Linux 6.18.65, <code>overlayfs</code>, 15 GiB RAM) with 4 Intel Xeon Skylake-X vCPUs (2.00 GHz) over 2 L1/L2 cache instances (likely 2 physical cores with SMT).</p>
+<p>Everything ran sequentially on an idle Ubuntu 24.04 KVM VM (Linux 6.18.65, <code>overlayfs</code>, 15 GiB RAM) with 4 Intel Xeon Skylake-X vCPUs (2.00 GHz) over 2 L1/L2 cache instances (likely 2 physical cores with SMT) and 38.5 MiB of L3 cache.</p>
 
-<p>All primary Blood builds use standard <code>x86-64-v3</code> release binaries with zero <code>unsafe</code> and zero FFI. One handicap in upstream's favor: Blood 0.0.22 computes CRC32C checksums in software, while Java and Go both use the CPU's hardware instruction.</p>
+<p>All primary Blood builds are standard <code>x86-64-v3</code> release binaries with zero <code>unsafe</code> and zero FFI. Upstream actually holds a hardware-instruction edge in two places: Blood <code>0.0.22</code> computes CRC32C and SHA-256 in scalar software (<code>0</code> hardware <code>crc32</code> instructions across every Blood binary, scalar <code>__blood_sha256_scalar</code>), while Go <code>1.26.10</code> uses SSE4.2 hardware CRC32C and AVX2 assembly SHA-256 (<code>sha256.blockAVX2</code>), and OpenJDK 21 uses hardware CRC32C.</p>
 
-<p>None of these rewrites is a drop-in replacement for the full upstream platform. <code>cdc-blood</code> skips Redpanda Connect's 200+ connectors and Bloblang. <code>kafka-blood</code> is a single-node broker with no KRaft Raft quorum, ACLs, TLS, <code>__consumer_offsets</code>, or idempotent sequence tracking and retry deduplication (<code>InitProducerId</code> hands out producer IDs only). <code>tsdb-blood</code> covers the Head, WAL, Gorilla XOR chunks, and queries, without on-disk block compaction, out-of-order chunks, PromQL, or HTTP. Blood 0.0.22 itself is pre-alpha, with unaudited crypto/TLS and known ownership-checker gaps.</p>
+<p>None of these Blood engines is a drop-in replacement for the full upstream platform. <code>cdc-blood</code> skips Redpanda Connect's 200+ connectors and Bloblang. <code>kafka-blood</code> is a single-node broker with no KRaft Raft quorum, ACLs, TLS, <code>__consumer_offsets</code>, or idempotent retry deduplication (<code>InitProducerId</code> hands out producer IDs only). <code>tsdb-blood</code> implements the Head, WAL, Gorilla XOR chunks, and queries, omitting immutable on-disk block compaction, out-of-order chunks, MVCC <code>txRing</code> snapshot isolation, PromQL, and HTTP. Blood <code>0.0.22</code> itself is early pre-alpha, with unaudited crypto/TLS and known ownership-checker gaps.</p>
 
-<p>Redpanda Connect 500k and live Kafka broker runs are single trials (<code>1x1</code>), so treat small gaps like <code>1.14x</code> or <code>1.21x</code> as noise (exact <code>runs x iters</code> counts are in the <a href="https://github.com/sangeet259/blood-data-benchmarks#ground-rules--methodology-notes">README</a>). Live Kafka broker baselines were recorded in an initial quiet pass on this VM, and <code>kafka-blood</code> ran in a second quiet pass after I fixed an unbounded batch table and an <code>mmap</code> buffer thrash.</p>
+<p>For trial counts: <code>cdc-go</code> vs <code>cdc-blood</code> and their <code>tiny_bench</code> cold starts use <code>5x1</code> alternating warm medians; TSDB ingest/replay/RSS use <code>3x1</code> medians and queries use <code>3x5</code>; full 500k Redpanda Connect and live Kafka broker workloads are single trials (<code>1x1</code>), so treat small live-broker margins like <code>1.14x</code> or <code>1.21x</code> as noise (exact trial counts and scripts are in the <a href="https://github.com/sangeet259/blood-data-benchmarks#ground-rules--methodology-notes">README</a>).</p>
 
-<h2 id="cdc-etl">1. Debezium CDC ETL: Redpanda Connect v4.125.0 vs <code>cdc-blood</code></h2>
+<h2 id="cdc-etl">1. Redpanda Connect: 54x Becomes 1.28x When Go Runs the Same Algorithm</h2>
 
-<p>The CDC workload runs 500,000 Debezium JSON events (252.54 MiB NDJSON, 6% duplicate redeliveries) through a pipeline that outputs 328,144 surviving records: RFC 8259 JSON validation, op and amount filters, a 65,536-entry O(1) bounded LRU deduplicator on <code>(source.table, after.id)</code>, FIPS 180-4 SHA-256 hashing of <code>after.email</code>, last-4 SSN redaction, and tier routing.</p>
+<p>The CDC benchmark runs 500,000 Debezium JSON events (252.54 MiB NDJSON, 6% duplicate redeliveries) through a pipeline that emits 328,144 records: RFC 8259 JSON validation, op and amount filters, a 65,536-entry O(1) bounded LRU deduplicator on <code>(source.table, after.id)</code>, FIPS 180-4 SHA-256 hashing of <code>after.email</code>, last-4 SSN redaction, and tier routing.</p>
 
-<p><code>cdc-blood</code> doesn't hardcode the schema. At startup it compiles a declarative JSON config into a flat array-backed path trie, then slices fields straight out of reusable 2 MiB buffers with zero steady-state heap allocations (enforced by Blood's <code>@budget(max_heap_allocs: 0, max_buffer_copies: 0)</code>). To make sure nothing was tailored to the benchmark schema, I threw an unseen 4th config (<code>pipeline_verifier.yaml</code> / <code>.json</code>) at both engines with different ops, thresholds, redaction prefix, tier labels, and 9 renamed columns. Redpanda Connect, 1-thread <code>cdc-blood</code>, and 4-thread <code>cdc-blood</code> matched byte-for-byte (1,116 lines, SHA-256 <code>9827d0dd...</code>).</p>
+<p><code>cdc-blood</code> does not hardcode the schema. At startup it compiles a declarative JSON config into a flat CSR path trie, then slices fields straight out of reusable 2 MiB buffers with zero steady-state heap allocations (checked by Blood's <code>@budget(max_heap_allocs: 0, max_buffer_copies: 0)</code>). To verify nothing depended on the benchmark schema, I ran an unseen 4th config (<code>pipeline_verifier.yaml</code> / <code>.json</code>) with different ops, thresholds, redaction prefix, tier names, and 9 renamed columns. Redpanda Connect, 1-thread <code>cdc-blood</code>, and 4-thread <code>cdc-blood</code> matched byte-for-byte (1,116 lines, SHA-256 <code>9827d0dd...</code>).</p>
 
-<p>Out of the box, Redpanda Connect took 21.07 s on 4 threads. Turning off metrics, precomputing dedup metadata, setting <code>batch_policy.count=1024</code>, and raising <code>GOGC=200</code> cut that nearly in half to 11.09 s.</p>
+<p>Out of the box, Redpanda Connect took 21.07 s on 4 threads and 59.55 s on 1 thread. Turning off metrics, precomputing dedup metadata, setting <code>batch_policy.count=1024</code>, and raising <code>GOGC=200</code> sped it up to 11.09 s on 4 threads and 41.91 s on 1 thread. Even against that tuned config, <code>cdc-blood</code> was 24x to 27x faster on 4 threads and 49x to 54x faster on 1 thread.</p>
+
+<p>That still left the obvious question: how much of 54x was Blood, and how much was replacing Redpanda Connect's dynamic Bloblang pipeline with a specialized scanner? To test this directly, I ported <code>cdc-blood</code>'s exact design into plain zero-<code>unsafe</code> Go (<code>baselines/cdc-go/</code>, built with <code>GOAMD64=v3</code>): same runtime JSON config compiler, same CSR path trie, same 2 MiB buffer slicing, same 64-byte inline-key bounded LRU, same strict-order 4-thread worker pool. It passed strict-order 500k verification, matched both engines byte-for-byte on the unseen 4th config, and processed all 500,000 events on 1 thread with just <strong>40 heap allocations</strong> (<code>0.064 ms</code> total GC pause).</p>
 
 <figure>
-  <a href="/images/blood-benchmarks/chart_cdc_redpanda.png?v=6" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/chart_cdc_redpanda.png?v=6" alt="Throughput and peak RSS comparison of cdc-blood vs Redpanda Connect v4.125.0 across 1 and 4 threads"></a>
-  <figcaption>Blood shows <code>3x1</code> medians with min-max whiskers; Redpanda Connect runs are <code>1x1</code>.</figcaption>
+  <a href="/images/blood-benchmarks/chart_cdc_redpanda.png?v=8" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/chart_cdc_redpanda.png?v=8" alt="Three-way throughput and peak RSS comparison of cdc-blood, cdc-go, and tuned Redpanda Connect across 1 and 4 threads"></a>
+  <figcaption><code>5x1</code> alternating medians with min-max whiskers for <code>cdc-go</code> vs <code>cdc-blood</code>, alongside tuned <code>GOGC=200</code> Redpanda Connect (<code>1x1</code>).</figcaption>
 </figure>
 
-<p>Even against that tuned baseline, the gap is wide:</p>
+<p>Putting all three side-by-side makes the split unmistakable:</p>
 
 <ul>
-  <li><strong>4 threads (vCPUs 0-3):</strong> <code>cdc-blood</code> finishes in <strong>462 ms</strong> (1.08M events/sec) while preserving strict input order. Tuned <code>GOGC=200</code> Redpanda Connect takes <strong>11.09 s</strong> (<strong>24.0x</strong> slower) and reorders output.</li>
-  <li><strong>1 thread (vCPU 0):</strong> <strong>852 ms</strong> (587k events/sec) vs <strong>41.91 s</strong> tuned (<strong>49.2x</strong> faster). One Blood thread beats four tuned Redpanda Connect threads by 13x.</li>
-  <li><strong>Memory, startup, and binary size:</strong> Peak RSS on 4 threads is <strong>13.4 MiB</strong> vs <strong>241.3 MiB</strong> for Redpanda Connect's lowest-RAM 4-thread config (<strong>18.0x</strong> less). Cold start on a 1-line file (<code>tiny_bench.c</code> <code>vfork</code>+<code>wait4</code>) is <strong>2.57 ms / 1.36 MiB</strong> vs <strong>757.4 ms / 212.3 MiB</strong> (<strong>295x</strong> faster), and the binary is <strong>863 KiB</strong> vs <strong>333.9 MiB</strong> (<strong>396x</strong> smaller).</li>
+  <li><strong>1 thread (vCPU 0):</strong> Tuned Redpanda Connect takes <strong>41.91 s</strong> (338 MiB). <code>cdc-go</code> finishes in <strong>995 ms</strong> (15.9 MiB), a <strong>42.1x</strong> speedup and <strong>21.2x</strong> memory drop inside the same language. <code>cdc-blood</code> finishes in <strong>778 ms</strong> (12.1 MiB), adding <strong>1.28x</strong> wall time (<strong>1.36x</strong> user CPU, 675 vs 916 ms) and <strong>1.31x</strong> less RSS.</li>
+  <li><strong>4 threads (vCPUs 0-3):</strong> Tuned Redpanda Connect takes <strong>11.09 s</strong> (416 MiB, unordered). <code>cdc-go</code> finishes in <strong>509 ms</strong> (17.8 MiB, strict order, <strong>21.8x</strong> faster). <code>cdc-blood</code> finishes in <strong>404 ms</strong> (13.4 MiB, strict order), adding <strong>1.26x</strong> wall time (<strong>1.47x</strong> user CPU, 798 vs 1,176 ms) and <strong>1.33x</strong> less RSS.</li>
+  <li><strong>Cold start and binary size:</strong> On a 1-line file (<code>tiny_bench.c</code> <code>vfork</code>+<code>wait4</code>, <code>5x1</code>), cold start drops from <strong>757 ms / 212 MiB</strong> (Redpanda Connect) to <strong>3.77 ms / 3.55 MiB</strong> (<code>cdc-go</code>) to <strong>2.71 ms / 1.37 MiB</strong> (<code>cdc-blood</code>, <strong>1.39x</strong> faster and <strong>2.6x</strong> less cold RAM than Go). Binaries shrink from <strong>333.9 MiB</strong> to <strong>3.7 MiB</strong> to <strong>863 KiB</strong> (<strong>4.4x</strong> smaller than Go).</li>
 </ul>
 
-<p>This is mostly an execution-model story. Redpanda Connect evaluates Bloblang over dynamically typed Go <code>any</code> maps on every message, paying for channel handoffs and GC churn along the way. <code>cdc-blood</code> resolves JSON paths to integer trie slots once at startup and skips per-record map allocations altogether.</p>
+<p>The CPU profiles explain both jumps. Redpanda Connect's <code>pprof</code> shows <code>47.2%</code> of CPU inside the Bloblang executor (<code>29.6%</code> in <code>encoding/json/v2.Unmarshal</code> building <code>map[string]any</code>), <code>19.6%</code> in output serialization, and roughly <code>35%</code> to <code>40%</code> across <code>mallocgc</code>, <code>mapassign_faststr</code>, and GC scanning. Eliminating per-record dynamic maps accounts for almost the entire 42x jump.</p>
 
-<h2 id="apache-kafka">2. Apache Kafka 4.4.0 (KRaft) vs <code>kafka-blood</code></h2>
+<p>Between <code>cdc-go</code> and <code>cdc-blood</code>, the profile turned up a surprise. Go runs AVX2 assembly SHA-256 (<code>sha256.blockAVX2</code>, <code>7.0%</code> of CPU), while Blood's <code>SIGPROF</code> profile shows Blood running scalar software SHA-256 (<code>__blood_sha256_scalar</code>, <code>12.6%</code>). Blood still beats Go by <code>1.36x</code> to <code>1.47x</code> on user CPU because of JSON string scanning: safe Go has no portable SIMD vector intrinsics, so its 8-byte SWAR scanner (<code>main.stopAt8</code>) takes <code>22.8%</code> of CPU (<code>main.scanObject</code> totals <code>47.4%</code>). Blood's built-in <code>std.simd.u8x32</code> scans 32 bytes at a time in zero-<code>unsafe</code> code, cutting JSON scanning roughly in half and more than paying back its scalar SHA-256 penalty.</p>
 
-<p><code>kafka-blood</code> implements 14 Kafka 4.x wire APIs, writes Kafka v2 <code>.log</code> segments with 4 KiB sparse <code>.index</code> files, and serves <code>Fetch</code> with kernel zero-copy <code>std.sys.Net.sendfile</code>. Unmodified <code>kafka-topics.sh</code>, <code>kafka-producer-perf-test.sh</code>, and <code>kafka-consumer-perf-test.sh</code> all run against it directly.</p>
+<h2 id="prometheus-tsdb">2. Prometheus TSDB: Fixing Pre-Sizing, Splitting Scrape 0, and Watching Go Hit the L3 Cliff</h2>
 
-<p>Two bugs in my first draft taught me more than the initial numbers did. Replacing an unbounded in-memory batch table with Kafka's actual 4 KiB sparse <code>.index</code> dropped peak <code>VmHWM</code> across more than 3M records from 50.6 MiB down to <strong>5.38 MiB</strong>. And trimming a 262 KiB receive buffer that was tripping glibc's <code>MMAP_THRESHOLD</code> on every request doubled single-thread batched throughput.</p>
+<p><code>tsdb-blood</code> mirrors <code>prometheus@v0.317.0</code>'s core layout: a unified 64-stripe concurrent Head, 4-thread wave-parallel cold WAL replay, bit-exact Gorilla XOR chunk encoding (202/202 chunks and 12,136 samples verified by Go's <code>chunkenc.FromData</code>), and runtime regex matchers via Blood's <code>pkg/regex</code>.</p>
 
-<p>One detail on <code>.index</code> verification: the benchmark receipts below come from the build right before commit <a href="https://github.com/sangeet259/blood-data-benchmarks/commit/2e1b9da"><code>2e1b9da</code></a>, which fixed <code>.index</code> entries from a batch's start offset to Kafka v2's last offset (a tiny arithmetic change once per 4 KiB). After that fix, both a verified broker segment and a compacted segment passed <code>kafka-dump-log.sh --verify-index-only --deep-iteration</code> with zero mismatches (<a href="https://github.com/sangeet259/blood-data-benchmarks/blob/main/results/final/kafka/blood_broker_index_dumplog_verify.txt">broker log</a>, <a href="https://github.com/sangeet259/blood-data-benchmarks/blob/main/results/final/kafka/blood_compact_dumplog_verify.txt">compactor log</a>).</p>
+<p>Going back to audit my earlier TSDB write-up turned up two mistakes I needed to fix before drawing any conclusions:</p>
+
+<ol>
+  <li><strong>I had pre-sized Blood's Head before starting the timer.</strong> In my first run, <code>tsdb-blood</code> read <code>hdr.num_series</code> from the dataset header and pre-allocated its stripe hash tables up front, while Prometheus grew dynamically during ingest. I flipped <code>--presize=false</code> to the default (starting at 16 slots per stripe and rehashing during ingest) and re-timed both modes. Pre-sizing turned out to be small: <strong>18 ms</strong> on 100k scrape 0 (94 vs 112 ms) and <strong>23 ms</strong> on 500k scrape 0 (476 vs 499 ms). Growing dynamically, Blood still beats Go on 500k series creation by <strong>5.45x</strong> (499 vs 2,722 ms) and overall by <strong>3.3x to 3.7x</strong> (1,395 ms with barrier / 1,252 ms without barrier vs Go's 4,627 to 4,889 ms).</li>
+  <li><strong>My earlier guess for commit median latency was wrong.</strong> I had blamed scrape-0 lock contention for Blood's higher overall <code>commit_p50_us</code> (617 us vs Go's 481 to 509 us). At 20 scrapes per series, scrape 0 is only 5% of commits, so it cannot move the median. Adding a phase barrier between scrape 0 and scrapes <code>1..N-1</code> plus reading Go's <code>pprof</code> showed what was actually happening: Go executes <strong>59.1%</strong> of its ingest CPU inside <code>headAppender.Append</code> before <code>Commit()</code> even runs (<code>30.4%</code>), whereas Blood buffers three scalars in <code>append()</code> and performs 100% of WAL framing, WAL writes, and Gorilla XOR inside <code>commit_striped_with_wal</code>. Comparing steady-state scrapes (<code>1..19</code>) at 500k flips the median: Blood is <strong>523 to 527 us</strong> vs Go's <strong>714 to 732 us</strong>.</li>
+</ol>
 
 <figure>
-  <a href="/images/blood-benchmarks/chart_kafka_throughput.png?v=7" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/chart_kafka_throughput.png?v=7" alt="Apache Kafka 4.4.0 vs kafka-blood Produce, Fetch, and 257 MiB .log engine throughput"></a>
-  <figcaption>Broker pinned to vCPUs 0-1, client on 2-3 (512 B payloads, <code>acks=1</code>; <code>b=1</code> and <code>b=16</code> denote 1 and 16 records/batch). The <code>4-conn</code> Go client allows only 1 in-flight request per connection, so its <code>2.50x*</code> at <code>b=1</code> measures per-request RTT (96 vs 251 us p50), not Kafka's broker throughput ceiling.</figcaption>
+  <a href="/images/blood-benchmarks/chart_tsdb_prometheus.png?v=8" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/chart_tsdb_prometheus.png?v=8" alt="Four-panel Prometheus TSDB vs tsdb-blood causal breakdown showing steady-state ingest L3 cliff, scrape-0 pre-sizing ablation, 500k fused vs XorIter query split, and cold WAL replay"></a>
+  <figcaption>Top: steady-state ingest (scrapes <code>1..N-1</code>) and scrape-0 series creation with dynamic growth (<code>--presize=false</code>) vs pre-sized Blood and Go. Bottom: 500k 6-query fusion ablation (<code>3x5</code>) and 4-vCPU cold WAL replay (<code>3x1</code>). All query runs matched Go's golden outputs with 0 mismatches.</figcaption>
+</figure>
+
+<p>Separating scrape 0 from steady state exposed a clean scaling cliff in Go. At <code>100k x 60</code> (scrapes <code>1..59</code>), Blood (<strong>10.78 M/s</strong>, 547 ms) and Go (<strong>9.56 M/s</strong>, 618 ms) are almost tied at <strong>1.13x</strong>. At <code>500k x 20</code> (scrapes <code>1..19</code>), Blood stays flat at <strong>10.61 M/s</strong> (896 ms with barrier; <strong>11.99 M/s</strong>, 792 ms without barrier), while Go's steady-state throughput drops in half to <strong>4.72 to 5.05 M/s</strong> (1,882 to 2,014 ms), even though Go runs <strong>0 GC cycles</strong> during ingest at <code>GOGC=200</code>.</p>
+
+<p>Go's 500k ingest <code>pprof</code> shows why. Once 500,000 scattered heap-allocated <code>*memSeries</code> structs spill past the 38.5 MiB L3 cache (433 MiB Go heap), <strong>23.6%</strong> of Go's CPU goes into <code>stripeSeries.getByID</code> (<code>runtime.mapaccess1_fast64</code> and <code>matchH2</code> Swiss-table probes on every single <code>Append</code>), and roughly <strong>26%</strong> goes into per-sample <code>Mutex.Lock/Unlock</code>, <code>atomic.Add</code>, <code>futex</code>, and Prometheus's MVCC <code>txRing</code> isolation (a real concurrent snapshot feature that <code>tsdb-blood</code> omits). Actual Gorilla XOR compression (<code>xorAppender.Append</code>) accounts for only <strong>9.3%</strong> of Go's CPU. Blood's steady appends index directly into a flat <code>st.hot[local_idx]</code> array, so <strong>70%</strong> of Blood's steady-state commit worker-time (2,323 of 3,309 ms) goes straight into Gorilla XOR encoding, and its software <code>crc32c_long</code> shows up at just <strong>1.8%</strong> of <code>SIGPROF</code> samples.</p>
+
+<p>Instrumenting steady-state tail latency also exposed a real flaw in <code>tsdb-blood</code>. At 500k series, crossing the 128 MiB WAL segment boundary triggers <code>Wal.rotate</code>, which calls synchronous <code>Fs.sync(old_fd, Stable)</code> while holding <code>wal_mu</code>. That pauses all four ingest workers for <strong>77 to 129 ms</strong> in the fresh runs (and up to 377 to 401 ms in Round 2 under heavier <code>overlayfs</code> writeback). Prometheus syncs rotated WAL segments asynchronously.</p>
+
+<p>On the 1-thread 500k 6-query suite (runtime <code>pkg/regex</code>), Go takes <strong>584.3 ms</strong> (<code>3x5</code> median). Its <code>pprof</code> shows only <strong>22.2%</strong> of CPU inside <code>xorIterator.Next</code>; the other <strong>77.8%</strong> goes to multi-block and tombstone iterator wrappers (<code>populateWithDelSeriesIterator</code>, <code>DeletedIterator</code>, <code>blockBaseSeriesSet</code>), <code>stripeSeries.getByID</code> (<code>10.3%</code>), and heap allocations (<code>runtime.mallocgc</code> <code>16.5%</code>, <code>memclrNoHeapPointers</code> <code>10.6%</code>). To separate Blood's fused range-scanner from its flat Head layout, I added a non-fused <code>--decode-mode iter</code> path calling <code>XorIter.next()</code> per sample. Unfused Blood finishes in <strong>254.7 ms</strong> (<strong>2.29x</strong> faster than Go, 0 mismatches), and turning fusion back on drops it to <strong>163.7 ms</strong> (156.1 ms in Round 2). That splits the 3.57x to 3.74x query win cleanly into <strong>1.56x</strong> from decoder fusion times <strong>2.29x</strong> from flat storage and skipping Prometheus's wrapper allocations.</p>
+
+<p>On the remaining 500k metrics, 4-vCPU wave-parallel cold WAL replay takes <strong>2.25 s</strong> vs Go's <strong>3.84 s</strong> (<strong>1.71x</strong>), query peak RSS is <strong>346 MiB</strong> vs <strong>827 MiB</strong> (<strong>2.39x</strong>), and the binary is <strong>1.74 MiB</strong> vs <strong>27.6 MiB</strong> (<strong>15.8x</strong>).</p>
+
+<h2 id="apache-kafka">3. Apache Kafka 4.4.0: How Much of 180x Memory Was My 1 GiB Heap Flag?</h2>
+
+<p><code>kafka-blood</code> implements 14 Kafka 4.x wire APIs, writes Kafka v2 <code>.log</code> segments with 4 KiB sparse <code>.index</code> files, and serves <code>Fetch</code> via kernel zero-copy <code>std.sys.Net.sendfile</code>. Unmodified <code>kafka-topics.sh</code>, <code>kafka-producer-perf-test.sh</code>, <code>kafka-consumer-perf-test.sh</code>, and <code>kafka-dump-log.sh</code> all talk to it directly.</p>
+
+<p>Two early bugs in my Blood broker were good reminders that data structures matter as much as languages. Replacing an unbounded in-memory batch table with Kafka's actual 4 KiB sparse <code>.index</code> dropped peak <code>VmHWM</code> across more than 3M records from 50.6 MiB to <strong>5.38 MiB</strong>, and trimming a 262 KiB receive buffer that tripped glibc's <code>MMAP_THRESHOLD</code> on every request doubled single-thread batched throughput. (One small verification note: the broker and compaction benchmark numbers below come from the build right before commit <a href="https://github.com/sangeet259/blood-data-benchmarks/commit/2e1b9da"><code>2e1b9da</code></a>, which changed <code>.index</code> entries from a batch's start offset to Kafka v2's last offset once per 4 KiB; post-fix segments pass <code>kafka-dump-log.sh --verify-index-only --deep-iteration</code> with zero mismatches: <a href="https://github.com/sangeet259/blood-data-benchmarks/blob/main/results/final/kafka/blood_broker_index_dumplog_verify.txt">broker log</a>, <a href="https://github.com/sangeet259/blood-data-benchmarks/blob/main/results/final/kafka/blood_compact_dumplog_verify.txt">compactor log</a>.)</p>
+
+<p>My Round-1 Kafka baseline ran with <code>-Xms1024m -Xmx1024m</code>, which gave Kafka a peak <code>VmHWM</code> of <strong>970 MiB</strong> on G1GC (1,145 MiB on ZGC) vs Blood's <strong>5.38 MiB</strong> (<strong>180x</strong>). Because <code>-Xms1024m</code> pre-commits a full gigabyte heap from startup, it was worth checking how much of that 180x gap was just my heap flag.</p>
+
+<p>Re-running Kafka 4.4.0 with <code>-Xms256m -Xmx256m</code> (G1GC) cut Kafka's peak <code>VmHWM</code> by <strong>2.5x</strong>, from <strong>970 MiB</strong> down to <strong>389.0 MiB</strong>. That is still <strong>72.3x</strong> higher than Blood's 5.38 MiB, because the JVM still holds roughly 133 MiB of non-heap Metaspace, JIT code cache, and thread stacks above the 256 MiB heap. Cold start barely budged (<strong>4,587 ms</strong> vs <strong>4,899 ms</strong>, still <strong>328x</strong> Blood's <strong>14.0 ms</strong>), idle RSS stayed at <strong>356.8 MiB</strong> (<strong>277x</strong> Blood's <strong>1.29 MiB</strong>), and the smaller heap trimmed Kafka's throughput by 9% to 25% (official batched perf <code>67.4k -&gt; 61.4k msg/s</code>, Fetch <code>319 -&gt; 274 MB/s</code>, 4-conn <code>b=16</code> <code>120.3k -&gt; 90.5k msg/s</code>).</p>
+
+<figure>
+  <a href="/images/blood-benchmarks/chart_kafka_footprint_fsync.png?v=8" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/chart_kafka_footprint_fsync.png?v=8" alt="Apache Kafka 4.4.0 1 GiB vs 256 MiB heap ablation against kafka-blood for cold start, memory footprint, and literal fsync Produce"></a>
+  <figcaption>Cold start (ms), 1 GiB vs 256 MiB JVM heap memory ablation (MiB), and literal POSIX <code>fsync</code> Produce throughput (msg/s) on separate axes.</figcaption>
 </figure>
 
 <figure>
-  <a href="/images/blood-benchmarks/chart_kafka_footprint_fsync.png?v=6" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/chart_kafka_footprint_fsync.png?v=6" alt="Apache Kafka 4.4.0 vs kafka-blood cold start, memory footprint, and literal fsync Produce throughput"></a>
-  <figcaption>Cold start (ms), memory footprint (MiB), and literal POSIX <code>fsync</code> Produce throughput (msg/s) on separate axes.</figcaption>
+  <a href="/images/blood-benchmarks/chart_kafka_throughput.png?v=8" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/chart_kafka_throughput.png?v=8" alt="Apache Kafka 4.4.0 vs kafka-blood Produce, Fetch, and 257 MiB .log engine throughput"></a>
+  <figcaption>Broker pinned to vCPUs 0-1, client on 2-3 (512 B payloads, <code>acks=1</code>, 1 GiB Kafka heap). The <code>4-conn</code> Go client sends only 1 in-flight request per connection, so its <code>2.50x*</code> at <code>b=1</code> reflects per-request RTT (96 vs 251 us p50), rather than Kafka's broker throughput ceiling.</figcaption>
 </figure>
 
-<p>On startup and memory, there isn't much contest against a JVM: cold start is <strong>14.0 ms</strong> vs <strong>4,899 ms</strong> (~350x), idle RSS is <strong>1.29 MiB</strong> vs <strong>378.7 MiB</strong> (~294x), and peak <code>VmHWM</code> under load is <strong>5.38 MiB</strong> vs <strong>970 MiB</strong> on G1GC (<strong>180x</strong>; 1,145 MiB on ZGC).</p>
-
-<p>The I/O and live broker numbers are more interesting because they split into clear wins, genuine ties, and one noisy spot:</p>
+<p>The throughput and storage results split into clear I/O wins, genuine ties, and one noisy spot:</p>
 
 <ul>
   <li><strong>257 MiB <code>.log</code> engine:</strong> On a fair 1-thread CRC32C scan (no SHA-256 in the timed loop on either side), Blood hits <strong>1,638 MB/s</strong> (156.9 ms) vs Java's <strong>1,032 MB/s</strong> (249.1 ms, <strong>1.59x</strong>), even with software CRC32C. Full-<code>fsync</code> log compaction (including directory <code>fsync</code>) runs at <strong>401.9 MB/s</strong> (640 ms) vs Kafka's <code>LogCleaner</code> at <strong>154.5 MB/s</strong> (1,664 ms, <strong>2.60x</strong>).</li>
   <li><strong>Fetch and official CLI perf tools:</strong> Kernel <code>sendfile</code> Fetch hits <strong>562.6 MB/s</strong> vs <strong>319.0 MB/s</strong> (<strong>1.76x</strong>). On official <code>kafka-producer-perf-test</code>, Blood hits <strong>81.4k</strong> vs <strong>67.4k msg/s</strong> batched (<strong>1.21x</strong>, single run) and ties ZGC with <code>linger.ms=0</code> (<strong>27.6k</strong> vs <strong>27.1k msg/s</strong>, <strong>1.02x</strong>). Official <code>kafka-consumer-perf-test</code> also ties ZGC (<strong>129.2</strong> vs <strong>133.6 MB/s</strong>, <strong>0.97x</strong>), likely because the Java consumer JVM saturates first.</li>
-  <li><strong>Literal <code>fsync</code> on <code>overlayfs</code>:</strong> With full POSIX <code>fsync</code> per batch, Blood leads at batch size 1 (<strong>226</strong> vs <strong>146 msg/s</strong>) and trails at batch size 16 (<strong>1,212</strong> vs <strong>2,140 msg/s</strong>, <strong>0.57x</strong>). At batch size 16 Blood's median latency is slightly lower (<strong>6.33</strong> vs <strong>6.95 ms</strong>), but a heavy tail (<code>p95</code> <strong>58.7 ms</strong>, <code>p99</code> <strong>124.6 ms</strong> vs Kafka's <strong>14.1 ms</strong>) drags down the run. Earlier Blood runs on this disk using <code>fdatasync</code> ranged from 56 to 2,606 msg/s, so I can't tell how much of that is Blood and how much is the disk.</li>
+  <li><strong>Literal <code>fsync</code> on <code>overlayfs</code>:</strong> With full POSIX <code>fsync</code> per batch, Blood leads at <code>b=1</code> (<strong>226</strong> vs <strong>146 msg/s</strong>) and trails at <code>b=16</code> (<strong>1,212</strong> vs <strong>2,140 msg/s</strong>, <strong>0.57x</strong>). At <code>b=16</code> Blood's median latency is slightly lower (<strong>6.33</strong> vs <strong>6.95 ms</strong>), while a heavy tail (<code>p95</code> <strong>58.7 ms</strong>, <code>p99</code> <strong>124.6 ms</strong> vs Kafka's <strong>14.1 ms</strong>) drags down the run. Because earlier Blood runs on this disk with <code>fdatasync</code> swung from 56 to 2,606 msg/s, single-run <code>overlayfs</code> <code>fsync</code> is too noisy to separate engine from filesystem.</li>
 </ul>
 
 <h3 id="simdisk-bug">What Blood's Crash Simulator Catches</h3>
 
-<p>Storage code has to <code>fsync</code> each new segment file, and also the directory that lists it. Take out the directory sync and Blood's crash simulator makes the problem obvious: after a simulated power cut, the new <code>.log</code> and <code>.index</code> files are gone.</p>
+<p>Storage code has to <code>fsync</code> each new segment file and also <code>fsync</code> the parent directory that lists it. Remove the directory sync and Blood's built-in crash simulator makes the bug immediate: after a simulated power cut, the new <code>.log</code> and <code>.index</code> files vanish.</p>
 
 <pre><code class="language-blood">provide { std.sim.SimDisk } {
     provide { std.sys.SimFs } {
@@ -147,45 +179,25 @@
     }
 }</code></pre>
 
-<p>The log compactor had that exact gap. The crash sweep never caught it because I hadn't pointed it at <code>compact_log_file</code>. A simulator only protects the code paths you actually run through it. Removing <code>sync_dir_os</code> makes both <code>SimDisk</code> tests fail immediately with 0 recovered records (<a href="https://github.com/sangeet259/blood-data-benchmarks/blob/main/results/final/kafka/test_kafka_blood_without_sync_dir.log">failing log</a>); restoring it and propagating directory-sync errors brings all 9/9 release tests green (<a href="https://github.com/sangeet259/blood-data-benchmarks/blob/main/results/final/kafka/test_kafka_blood.log">passing log</a>).</p>
+<p>My log compactor had that exact bug. The crash sweep missed it at first because I hadn't aimed it at <code>compact_log_file</code>. Once wired up, removing <code>sync_dir_os</code> fails both <code>SimDisk</code> tests immediately with 0 recovered records (<a href="https://github.com/sangeet259/blood-data-benchmarks/blob/main/results/final/kafka/test_kafka_blood_without_sync_dir.log">failing log</a>); restoring it and propagating directory-sync errors brings all 9/9 release tests green (<a href="https://github.com/sangeet259/blood-data-benchmarks/blob/main/results/final/kafka/test_kafka_blood.log">passing log</a>).</p>
 
-<h2 id="prometheus-tsdb">3. Prometheus TSDB v3.17.0 vs <code>tsdb-blood</code></h2>
+<h2 id="what-belongs-to-blood">What Actually Belongs to Blood</h2>
 
-<p><code>tsdb-blood</code> mirrors upstream <code>prometheus@v0.317.0</code>'s core layout: a unified 64-stripe concurrent Head, 4-thread wave-parallel cold WAL replay, bit-exact Gorilla XOR chunk encoding (202/202 chunks and 12,136 samples verified by Go's <code>chunkenc.FromData</code>), and runtime regex matchers via Blood's <code>pkg/regex</code>. Both engines ingested identical binary streams at three scales (<code>100k x 60</code>, <code>250k x 24</code>, and <code>500k x 20</code> = 10M samples), and I swept Go across <code>GOGC=50</code>, <code>100</code>, and <code>200</code> so Blood is always measured against Go's best setting on each metric.</p>
-
-<figure>
-  <a href="/images/blood-benchmarks/chart_tsdb_prometheus.png?v=7" target="_blank" rel="noopener"><img src="/images/blood-benchmarks/chart_tsdb_prometheus.png?v=7" alt="Prometheus TSDB v3.17.0 vs tsdb-blood across 100k, 250k, and 500k series with min-max range whiskers"></a>
-  <figcaption><code>3x1</code> ingest/replay/RSS medians and <code>3x5</code> query medians with min-max whiskers vs best of Go <code>GOGC=50/100/200</code>. All 27 live and cold 6-query runs matched Go's golden outputs with 0 mismatches.</figcaption>
-</figure>
-
-<p>At 500k active series (10M samples), against Go's fastest <code>GOGC</code> setting on each metric:</p>
-
-<ul>
-  <li><strong>1-thread 6-query suite (runtime <code>pkg/regex</code>):</strong> <strong>156.1 ms</strong> vs <strong>584.3 ms</strong> (<strong>3.74x</strong> faster).</li>
-  <li><strong>Unified 4-vCPU ingest:</strong> <strong>6.01 M/s</strong> vs <strong>2.33 M/s</strong> (<strong>2.58x</strong> faster).</li>
-  <li><strong>4-vCPU cold WAL replay:</strong> <strong>2.25 s</strong> vs <strong>3.84 s</strong> (<strong>1.71x</strong> faster). My first single-threaded Blood replay actually lost on 100k (0.80x) until I replaced it with a 4x4 channel-transpose parallel pipeline.</li>
-  <li><strong>Memory and binary size:</strong> Query peak RSS is <strong>345.7 MiB</strong> vs <strong>827.2 MiB</strong> (<strong>2.39x</strong> less), and the binary is <strong>1.74 MiB</strong> vs <strong>27.56 MiB</strong> (<strong>15.8x</strong>).</li>
-</ul>
-
-<p>I assumed at first that Go GC was behind the ingest gap widening from 1.40x at 100k to 2.58x at 500k. Checking Go's <code>go_num_gc</code> receipts ruled that out: at 500k under <code>GOGC=200</code>, Go ran <strong>0 GC cycles</strong> on ingest (0 ms pause) and still hit 2.27 M/s, no faster than <code>GOGC=50</code>'s 2.33 M/s. The more likely cause is workload mix: scrapes per series drop from 60 down to 20, tripling the fraction of samples that hit cold series registration and label indexing.</p>
-
-<p>The one catch is commit tail latency on scrape 0. Holding a single shared <code>HeadIndex</code> lock while registering 500k brand-new series pushed Blood's single-commit median to 617 us (vs Go's 481-509 us) and p99.9 to 34.5 ms (vs Go's 11.6-18.1 ms), even though overall ingest throughput was 2.58x higher.</p>
-
-<h2 id="takeaways">Takeaways</h2>
+<p>Stepping back from all four ablations, the credit divides cleanly:</p>
 
 <ol>
-  <li><strong>Built-in crash simulation changes how you test storage code.</strong> Remove one directory <code>fsync</code> and both <code>SimDisk</code> tests fail immediately, with no custom mock VFS. <code>pkg/verify</code> model checking ships in the same toolchain.</li>
-  <li><strong>Zero-<code>unsafe</code> code doesn't have to feel slow.</strong> Blood's bounds-check elimination, <code>@overflow(wrap)</code>, <code>@derive(std.SoA)</code>, and <code>blood profile --prove --alloc</code> got me to 1.08M CDC events/sec and ahead of Prometheus TSDB on ingest, replay, and queries without a single <code>unsafe</code> block or C FFI call.</li>
-  <li><strong>Most of the big numbers are runtime overhead.</strong> When a focused rewrite beats a full Go pipeline framework by 24x or a JVM broker's memory by 180x, that's mostly the cost of skipping dynamic runtime and abstraction layers.</li>
+  <li><strong>Architecture and runtime choice explain most of the 20x to 180x headlines.</strong> Porting the same path-trie, buffer-slicing CDC design to plain Go captured <strong>42.1x</strong> of the 53.8x 1-thread speedup and <strong>21.2x</strong> of the RAM reduction inside Go itself. Shrinking Kafka's heap from 1 GiB to 256 MiB removed 2.5x of the 180x peak-RAM gap. Skipping Prometheus's multi-block/tombstone wrapper layers and adding decoder fusion accounted for the 3.57x query win.</li>
+  <li><strong>On identical zero-allocation code, Blood's real margin over Go is 1.26x to 1.47x, widening to ~2x when cache locality dominates.</strong> Even while running scalar software SHA-256 against Go's AVX2 assembly SHA-256, <code>cdc-blood</code> beat <code>cdc-go</code> by 1.26x to 1.28x on wall time (1.36x to 1.47x on user CPU) because zero-<code>unsafe</code> <code>std.simd.u8x32</code> vectors and LLVM codegen cut JSON scanning in half. At 500k TSDB series, Blood's flat value arrays stayed at 10.6 to 12.0 M/s on steady appends while Go's heap-allocated Swiss-table lookups dropped in half.</li>
+  <li><strong>Tiny AOT footprint and built-in crash testing are genuine strengths, alongside real pre-alpha gaps.</strong> Sub-2 MiB binaries, millisecond cold starts, 5.4 MiB broker peak RSS (still 72x below 256 MiB Kafka), <code>@budget</code> allocation checks, and <code>std.sim.SimDisk</code> crash sweeps all work today without touching <code>unsafe</code> or C FFI. At the same time, Blood <code>0.0.22</code> still ships scalar SHA-256 and software CRC32C in <code>std</code>, and its ownership checker and crypto/TLS layers are early pre-alpha.</li>
 </ol>
 
-<p>All source code, baseline harnesses, and raw JSON receipts are in the repository:</p>
+<p>All source code, the plain-Go <code>cdc-go</code> port, CPU profiles, and raw JSON receipts are in the repository:</p>
 
 <div class="highlight"><pre><code class="language-bash">git clone https://github.com/sangeet259/blood-data-benchmarks
 cd blood-data-benchmarks
 ./scripts/setup_upstream.sh</code></pre></div>
 
-<p>Full tables and receipts: <a href="https://github.com/sangeet259/blood-data-benchmarks/blob/main/results/FINAL_AUDIT_AND_RESULTS.md"><code>results/FINAL_AUDIT_AND_RESULTS.md</code></a>. Corrections, PRs, or benchmark critiques on <a href="https://x.com/sangeetmishra_">X</a> are welcome.</p>
+<p>Full tables, ablations, and profile summaries: <a href="https://github.com/sangeet259/blood-data-benchmarks/blob/main/results/FINAL_AUDIT_AND_RESULTS.md"><code>results/FINAL_AUDIT_AND_RESULTS.md</code></a>. Corrections, PRs, or benchmark critiques on <a href="https://x.com/sangeetmishra_">X</a> are welcome.</p>
 
         </div>
       </article>
